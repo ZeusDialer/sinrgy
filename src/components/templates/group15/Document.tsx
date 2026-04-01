@@ -1,0 +1,30 @@
+"use client";
+import React from "react";
+
+interface DocumentProps {
+  company: { name: string; logo: string; email: string; phone: string; colorPrimary: string };
+  content: string;
+}
+
+export default function DocumentGroup15({ company, content }: DocumentProps) {
+  return (
+    <div className="w-[800px] bg-white rounded-xl border border-gray-200 font-sans text-gray-900 shadow-sm">
+      <header className="flex justify-between items-center p-6 border-b border-gray-200">
+        <div className="flex items-center gap-4">
+          <img src={company.logo} className="h-14" />
+          <h2 className="text-xl font-semibold" style={{ color: company.colorPrimary }}>{company.name}</h2>
+        </div>
+        <div className="text-sm text-gray-500 text-right">
+          <p>{company.email}</p>
+          <p>{company.phone}</p>
+        </div>
+      </header>
+
+      <div className="p-6 text-gray-900 leading-relaxed prose prose-lg" dangerouslySetInnerHTML={{ __html: content }} />
+
+      <footer className="p-6 text-center text-sm text-gray-500 border-t border-gray-200">
+        Documento Minimalista / Elegante – {company.name}
+      </footer>
+    </div>
+  );
+}

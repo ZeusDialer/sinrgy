@@ -1,0 +1,334 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =================================
+// Modelo Unificado de CRM
+// =================================
+
+// Entidades Principales
+model Customer {
+  id        String   @id @default(uuid())
+  name      String
+  dni       String?  @unique
+  address   String?
+  phone     String?  @unique
+  email     String?  @unique
+  createdAt DateTime @default(now())
+  contracts Contract[]
+  payments  Payment[]
+
+  @@map("customers")
+}
+
+model Campaign {
+  id        String   @id @default(uuid())
+  name      String
+  type      CampaignType
+  active    Boolean  @default(true)
+  contracts Contract[]
+
+  @@map("campaigns")
+}
+
+model Contract {
+  id          String     @id @default(uuid())
+  status      ContractStatus
+  startDate   DateTime
+  endDate     DateTime?
+  extraData   Json? // Datos específicos de la campaña (CUPS, nº línea, etc.)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  
+  customer    Customer   @relation(fields: [customerId], references: [id])
+  customerId  String
+  campaign    Campaign   @relation(fields: [campaignId], references: [id])
+  campaignId  String
+  
+  interactions Interaction[]
+  clawbacks    Clawback[]
+  taxes        Tax[]       @relation("ContractTaxes")
+  sales        Sale[]
+  payments     Payment[]
+
+
+  @@map("contracts")
+}
+
+model Interaction {
+  id            String          @id @default(uuid())
+  type          InteractionType
+  disposition   DispositionType?
+  recordingUrl  String?
+  qaScore       Float?
+  sentimentScore Float? // -1 a 1
+  notes         String?
+  createdAt     DateTime        @default(now())
+
+  contract      Contract @relation(fields: [contractId], references: [id])
+  contractId    String
+  agent         User     @relation(fields: [agentId], references: [id])
+  agentId       String
+
+  @@map("interactions")
+}
+
+model Clawback {
+  id         String        @id @default(uuid())
+  reason     ClawbackReason
+  date       DateTime
+  notes      String?
+  
+  contract   Contract @relation(fields: [contractId], references: [id])
+  contractId String
+
+  @@map("clawbacks")
+}
+
+model Sale {
+  id          String   @id @default(uuid())
+  amount      Float
+  commission  Float
+  saleDate    DateTime @default(now())
+  
+  contract    Contract @relation(fields: [contractId], references: [id])
+  contractId  String
+  agent       User     @relation(fields: [agentId], references: [id])
+  agentId     String
+  
+  accountingEntries AccountingEntry[]
+  payments   Payment[]
+
+  @@map("sales")
+}
+
+
+// Entidades de Soporte y Financieras
+model Tax {
+  id         String     @id @default(uuid())
+  name       String     // "IVA 21%", "IRPF -15%"
+  rate       Float
+  country    String     // "ES", "CO", "AR", etc.
+  validFrom  DateTime
+  validTo    DateTime?
+  
+  contracts  Contract[] @relation("ContractTaxes")
+  invoices   Invoice[]  @relation("InvoiceTaxes")
+
+  @@map("taxes")
+}
+
+model Invoice {
+  id                String   @id @default(uuid())
+  issueDate         DateTime
+  dueDate           DateTime
+  baseAmount        Float
+  totalAmount       Float
+  status            InvoiceStatus
+  
+  provider          Provider @relation(fields: [providerId], references: [id])
+  providerId        String
+  
+  taxes             Tax[]    @relation("InvoiceTaxes")
+  accountingEntries AccountingEntry[]
+  payments          Payment[]
+
+  @@map("invoices")
+}
+
+model Provider {
+  id       String    @id @default(uuid())
+  name     String
+  cif      String    @unique
+  address  String?
+  email    String?
+  phone    String?
+  invoices Invoice[]
+  payments Payment[]
+
+  @@map("providers")
+}
+
+model Payment {
+  id           String        @id @default(uuid())
+  date         DateTime      @default(now())
+  amount       Float
+  method       PaymentMethod
+  reference    String?
+  status       PaymentStatus
+  
+  customer     Customer?     @relation(fields: [customerId], references: [id])
+  customerId   String?
+  provider     Provider?     @relation(fields: [providerId], references: [id])
+  providerId   String?
+  relatedSale  Sale?         @relation(fields: [saleId], references: [id])
+  saleId       String?
+  relatedInvoice Invoice?    @relation(fields: [invoiceId], references: [id])
+  invoiceId    String?
+
+  @@map("payments")
+}
+
+
+// Modelos Contables
+model Account {
+  id        String        @id @default(uuid())
+  code      String        @unique // "7000", "6000", "4300"
+  name      String        // "Ventas de Mercaderías", "Compras", "Clientes"
+  type      AccountType
+  entries   AccountingEntry[]
+
+  @@map("accounts")
+}
+
+model AccountingEntry {
+  id          String             @id @default(uuid())
+  date        DateTime           @default(now())
+  type        AccountingEntryType
+  description String?
+  debit       Float? // Debe
+  credit      Float? // Haber
+  
+  account     Account            @relation(fields: [accountId], references: [id])
+  accountId   String
+  
+  linkedSale  Sale?              @relation(fields: [saleId], references: [id])
+  saleId      String?
+  linkedInvoice Invoice?         @relation(fields: [invoiceId], references: [id])
+  invoiceId   String?
+
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@map("accounting_entries")
+}
+
+// Modelos de RRHH y Gamificación
+model User {
+  id                   String        @id @default(uuid())
+  name                 String
+  email                String        @unique
+  phone                String?
+  team                 String?
+  status               UserStatus    @default(ACTIVE)
+  
+  // Relaciones
+  interactions         Interaction[]
+  sales                Sale[]
+  payrollConfigs       PayrollConfig[] @relation("UserPayrollConfigs")
+
+  @@map("users")
+}
+
+model PayrollConfig {
+  id               String   @id @default(uuid())
+  country          String
+  baseSalary       Float
+  
+  users            User[]   @relation("UserPayrollConfigs")
+  commissionTiers  Json
+  companyCosts     Json
+  workerDeductions Json
+  
+  @@map("payroll_configs")
+}
+
+model GamificationConfig {
+  id       String @id @default(uuid())
+  gameId   String @unique // "ranking", "bingo", etc.
+  name     String
+  active   Boolean
+  settings Json   // Reglas, premios, configuraciones específicas de cada juego
+
+  @@map("gamification_configs")
+}
+
+
+// --- ENUMS ---
+
+enum CampaignType {
+  ENERGIA
+  TELEFONIA
+  COBRANZAS
+  OTRO
+}
+
+enum ContractStatus {
+  ACTIVO
+  BAJA
+  PENDIENTE
+  VALIDACION
+  CLAWBACK
+}
+
+enum InteractionType {
+  LLAMADA
+  EMAIL
+  WHATSAPP
+  QA
+  OTRO
+}
+
+enum DispositionType {
+  SALE
+  NO_INTEREST
+  CALLBACK
+  CLAW
+  PENDING
+  OTHER
+}
+
+enum ClawbackReason {
+  FRAUDE
+  DESISTIMIENTO
+  ERROR_TECNICO
+  IMPAGO
+  OTRO
+}
+
+enum InvoiceStatus {
+  PENDIENTE
+  PAGADA
+  VENCIDA
+  CANCELADA
+}
+
+enum PaymentMethod {
+  TRANSFERENCIA
+  TARJETA
+  EFECTIVO
+  PAYPAL
+}
+
+enum PaymentStatus {
+  PENDIENTE
+  CONFIRMADO
+  FALLIDO
+}
+
+enum AccountingEntryType {
+  INGRESO
+  GASTO
+  AJUSTE
+}
+
+enum AccountType {
+  ACTIVO
+  PASIVO
+  PATRIMONIO_NETO
+  INGRESOS
+  GASTOS
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}

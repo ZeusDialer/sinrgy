@@ -1,0 +1,194 @@
+openapi: 3.0.3
+info:
+  title: API del Middleware Zeus-CRM
+  version: 1.0.0
+  description: >-
+    API para sincronizar datos y acciones entre Zeus (Vicidial) y el CRM para
+    cualquier tipo de campaña. Esta API actúa como una capa intermedia que
+    permite una comunicación fluida y desacoplada entre el sistema de marcación
+    y la lógica de negocio del CRM.
+servers:
+  - url: https://middleware.tuempresa.com/api
+    description: Servidor de Producción
+paths:
+  /leads:
+    post:
+      summary: Alta de lead desde CRM a Zeus
+      description: >-
+        Crea un nuevo lead en una lista específica de Vicidial. Usado
+        generalmente para cargar bases de datos manualmente desde el CRM hacia
+        Zeus para iniciar una campaña.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Lead'
+      responses:
+        '201':
+          description: Lead creado con éxito en Zeus.
+  /disposition:
+    post:
+      summary: Registrar disposición de llamada en CRM
+      description: >-
+        Endpoint que Vicidial llama (vía Dispo URL) al finalizar una llamada.
+        Permite al CRM registrar el resultado de la gestión (ej. Venta, Promesa
+        de Pago) y actuar en consecuencia.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Disposition'
+      responses:
+        '200':
+          description: Disposición registrada y procesada por el CRM.
+  /recording:
+    post:
+      summary: Enviar URL de grabación de llamada a CRM
+      description: >-
+        Notifica al CRM la URL de la grabación de una llamada para que pueda ser
+        asociada al contrato o gestión correspondiente, permitiendo su escucha
+        desde la interfaz del CRM.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Recording'
+      responses:
+        '200':
+          description: URL de la grabación almacenada correctamente en el CRM.
+  /call/originate:
+    post:
+      summary: Iniciar una llamada saliente (Click-to-Call)
+      description: >-
+        Envía una petición para que Vicidial inicie una llamada entre un agente
+        y un número de teléfono. Esto permite la funcionalidad "Click-to-Call"
+        desde la interfaz del CRM.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OriginateCall'
+      responses:
+        '200':
+          description: La llamada ha sido iniciada con éxito por Vicidial.
+        '400':
+          description: >-
+            Petición incorrecta. Faltan parámetros esenciales como agentId o
+            phoneNumber.
+        '500':
+          description: Error en el servidor de Vicidial al procesar la petición.
+components:
+  schemas:
+    Lead:
+      type: object
+      description: Representa un lead con los datos necesarios para una campaña de recobros.
+      required:
+        - phone_number
+        - first_name
+        - last_name
+        - debt_amount
+        - debt_due_date
+      properties:
+        phone_number:
+          type: string
+          description: Número de teléfono principal del lead.
+          example: '600123456'
+        first_name:
+          type: string
+          description: Nombre del deudor.
+        last_name:
+          type: string
+          description: Apellido del deudor.
+        debt_amount:
+          type: number
+          format: float
+          description: Importe total de la deuda.
+          example: 152.75
+        debt_due_date:
+          type: string
+          format: date
+          description: Fecha de vencimiento de la deuda.
+          example: '2024-10-31'
+        account_id:
+          type: string
+          description: 'ID de la cuenta o contrato asociado en el sistema de origen.'
+          example: 'ACC-54321'
+        notes:
+          type: string
+          description: Comentarios iniciales sobre el lead.
+    Disposition:
+      type: object
+      description: >-
+        Información de la disposición de una llamada, enviada desde Vicidial a
+        través de la Dispo URL.
+      required:
+        - lead_id
+        - status
+        - agent_id
+        - call_date
+      properties:
+        lead_id:
+          type: string
+          description: El ID del lead en la base de datos de Vicidial.
+        status:
+          type: string
+          description: 'El código de la disposición seleccionada por el agente (ej: SALE, PTP, CB).'
+          example: PTP
+        agent_id:
+          type: string
+          description: El ID del agente que gestionó la llamada.
+        call_date:
+          type: string
+          format: date-time
+          description: Fecha y hora en que se registró la disposición.
+        notes:
+          type: string
+          description: 'Comentarios o notas adicionales introducidos por el agente.'
+    Recording:
+      type: object
+      description: Datos de la grabación de una llamada.
+      required:
+        - lead_id
+        - recording_url
+        - duration
+      properties:
+        lead_id:
+          type: string
+          description: El ID del lead asociado a la grabación.
+        recording_url:
+          type: string
+          format: uri
+          description: URL completa para acceder o descargar el fichero de audio de la grabación.
+        duration:
+          type: number
+          description: Duración de la llamada en segundos.
+          example: 125
+    OriginateCall:
+      type: object
+      description: >-
+        Payload para iniciar una llamada saliente desde el CRM a través de
+        Vicidial.
+      required:
+        - agentId
+        - phoneNumber
+      properties:
+        agentId:
+          type: string
+          description: >-
+            El ID del agente (user) en Vicidial que realizará la llamada. Debe
+            estar logado y disponible.
+          example: '1001'
+        phoneNumber:
+          type: string
+          description: El número de teléfono del cliente al que se va a llamar.
+          example: '600111222'
+        campaignId:
+          type: string
+          description: >-
+            (Opcional) El ID de la campaña desde la que se origina la llamada.
+            Es útil para la correcta asignación y estadísticas.
+          example: 'VENTAS'

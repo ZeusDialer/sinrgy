@@ -1,0 +1,170 @@
+openapi: 3.0.3
+info:
+  title: API de Interconexión de WhatsApp
+  version: 1.0.0
+  description: >-
+    API para la integración de Synergy Sales Hub con un gateway externo de
+    WhatsApp. Permite el envío de mensajes, la recepción de respuestas a través
+    de webhooks y la consulta de estado de los mensajes.
+servers:
+  - url: https://whatsapp-gw.synergy.com/api/v1
+    description: Servidor del Gateway de WhatsApp
+paths:
+  /messages/send:
+    post:
+      summary: Enviar un mensaje de WhatsApp
+      description: >-
+        Envía un mensaje a un número de teléfono específico. Puede ser de tipo
+        texto, una plantilla pre-aprobada o una imagen.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+      responses:
+        '202':
+          description: Mensaje aceptado y en cola para ser enviado.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  messageId:
+                    type: string
+                    description: El ID único del mensaje enviado.
+                    example: 'wamid.HBgLNTI1MjE4MjcwMzM4FQIAERgSRC1GOEI0QTc4MkJFMEU0QUU0QjAA'
+        '400':
+          description: Petición incorrecta (ej. falta un campo requerido).
+        '500':
+          description: Error interno del servidor del gateway.
+
+  /messages/webhook:
+    post:
+      summary: Webhook para recibir mensajes entrantes
+      description: >-
+        Endpoint que el proveedor de WhatsApp llamará cuando un usuario envíe
+        un mensaje a uno de los números de la compañía.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IncomingMessage'
+      responses:
+        '200':
+          description: Webhook recibido y procesado correctamente.
+
+  /messages/{messageId}/status:
+    get:
+      summary: Consultar estado de un mensaje
+      description: Obtiene el estado de un mensaje enviado previamente (ej. enviado, entregado, leído).
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: El ID del mensaje a consultar.
+      responses:
+        '200':
+          description: Estado del mensaje.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageStatus'
+        '404':
+          description: Mensaje no encontrado.
+
+components:
+  schemas:
+    SendMessageRequest:
+      type: object
+      required:
+        - phoneNumber
+        - type
+      properties:
+        phoneNumber:
+          type: string
+          description: >-
+            El número de teléfono del destinatario en formato internacional
+            (ej. 34600123456).
+          example: '34600123456'
+        type:
+          type: string
+          enum: [text, template, image]
+          description: El tipo de mensaje a enviar.
+        text:
+          type: string
+          description: 'El contenido del mensaje, si el tipo es "text".'
+          example: 'Hola, te escribo de Synergy para confirmar tu pedido.'
+        template:
+          type: object
+          description: 'El objeto de la plantilla, si el tipo es "template".'
+          properties:
+            name:
+              type: string
+              description: El nombre de la plantilla aprobada.
+              example: 'confirmacion_pedido'
+            language_code:
+              type: string
+              description: 'El código de idioma de la plantilla (ej: es, en_US).'
+              example: 'es'
+            params:
+              type: array
+              items:
+                type: string
+              description: >-
+                Array de strings para rellenar las variables de la plantilla
+                (ej. {{1}}, {{2}}).
+              example: ["Juan Pérez", "P-12345"]
+        imageUrl:
+          type: string
+          format: uri
+          description: 'La URL de la imagen, si el tipo es "image".'
+
+    IncomingMessage:
+      type: object
+      properties:
+        from:
+          type: string
+          description: Número de teléfono que envía el mensaje.
+          example: '34600123457'
+        messageId:
+          type: string
+          description: ID único del mensaje recibido.
+        timestamp:
+          type: string
+          format: date-time
+          description: Fecha y hora en que se recibió el mensaje.
+        text:
+          type: object
+          properties:
+            body:
+              type: string
+              description: Contenido del mensaje de texto.
+              example: '¡Hola! ¿Cuándo llega mi pedido?'
+
+    MessageStatus:
+      type: object
+      properties:
+        messageId:
+          type: string
+        status:
+          type: string
+          enum: [sent, delivered, read, failed, deleted]
+          description: El estado actual del mensaje.
+        timestamp:
+          type: string
+          format: date-time
+          description: La fecha y hora de la última actualización de estado.
+        error:
+          type: object
+          properties:
+            code:
+              type: integer
+            message:
+              type: string
+            details:
+              type: string
+          description: 'Objeto de error si el estado es "failed".'
